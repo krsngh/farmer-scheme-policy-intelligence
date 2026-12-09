@@ -4,7 +4,6 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA_FILE = ROOT / "data" / "Research_farmers_dataset.xlsx"
 SHEET_NAME = "Merged Data"
 OUTPUT_DIR = ROOT / "output"
-REPORTS_DIR = ROOT / "reports"
 
 MASTER_FILE = OUTPUT_DIR / "sentiment_analysis_results.xlsx"
 MASTER_SHEET = "Full Results"

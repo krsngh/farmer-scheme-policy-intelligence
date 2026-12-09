@@ -20,7 +20,7 @@ OVERALL_GUIDE = [
     "",
     *LABEL_GUIDE,
     "",
-    "When finished, save the file in place (same name, same folder) and run scripts/05_evaluate_models.py.",
+    "When finished, save the file in place (same name, same folder) and run scripts/06_validate_pipeline.py.",
 ]
 
 ABSA_GUIDE = [
@@ -43,7 +43,7 @@ ABSA_GUIDE = [
     "Fill Annotator_Initials on EVERY row you have read, even when all six aspect cells are blank -",
     "that is how the evaluation tells 'read, no aspect mentioned' apart from 'not annotated yet'.",
     "",
-    "When finished, save the file in place and run scripts/05_evaluate_models.py.",
+    "When finished, save the file in place and run scripts/06_validate_pipeline.py.",
 ]
 
 

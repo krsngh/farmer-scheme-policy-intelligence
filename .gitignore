@@ -7,12 +7,8 @@
 !/src/
 !/scripts/
 !/notebooks/
-!/db/
 !/docs/
 !/results/
-
-# never publish credentials
-/db/.env
 
 __pycache__/
 *.pyc

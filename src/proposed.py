@@ -1,6 +1,6 @@
 """Proposed method: a questionnaire-aware, farmer-adapted, self-trained encoder for scheme-feedback sentiment.
 
-Three components, each evaluated separately in scripts/14_proposed_model.py:
+Three components, each evaluated separately in scripts/08_qsi_modernbert.py:
 
 1. Questionnaire-structured input (QSI). Survey answers are encoded together with the question they answer
    ("Positive aspects: ... | Problems: ... | Suggestions: ..."), and explicit nil answers such as "No major
