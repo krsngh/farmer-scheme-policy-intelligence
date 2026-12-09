@@ -24,18 +24,18 @@ SECOND_RATER_GUIDE = [
     "",
     *LABEL_GUIDE,
     "",
-    "When finished, save the file in place (same name, same folder) and run scripts/05_evaluate_models.py.",
+    "When finished, save the file in place (same name, same folder) and run scripts/06_validate_pipeline.py.",
 ]
 
 TRAINING_GUIDE = [
-    "PURPOSE: training data for the fine-tuned models (script 12). These rows never overlap the validation",
+    "PURPOSE: training data for the fine-tuned models (script 07). These rows never overlap the validation",
     "sample in Annotation_Worksheet.xlsx, which stays the untouched test set.",
     "",
     "Label each Feedback_Text yourself, without looking at any model output.",
     "",
     *LABEL_GUIDE,
     "",
-    "When finished, save the file in place (same name, same folder) and run scripts/12_compare_models.py.",
+    "When finished, save the file in place (same name, same folder) and run scripts/07_benchmark_models.py.",
 ]
 
 

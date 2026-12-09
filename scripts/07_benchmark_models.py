@@ -1,7 +1,7 @@
 """Compare sentiment models: zero-shot baselines, models trained on Training_Worksheet.xlsx, and LLMs.
 
 Test set = the human labels in Annotation_Worksheet.xlsx (stratified random 20% sample, never used for training).
-Training set = the human labels in Training_Worksheet.xlsx (script 11; disjoint from the test set).
+Training set = the human labels in Training_Worksheet.xlsx (script 05; disjoint from the test set).
 """
 import argparse
 import hashlib

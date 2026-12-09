@@ -1,6 +1,6 @@
 """Rescore all written feedback with the validated models and recompute every sentiment-dependent finding.
 
-Overall sentiment: ModernBERT fine-tuned on the 400 training labels (5 seeds, majority vote) — the best model in script 12.
+Overall sentiment: ModernBERT fine-tuned on the 400 training labels (5 seeds, majority vote) — the best model in script 07.
 Aspect sentiment: two candidate pipelines are scored against the human aspect labels and the better one is used:
   B  keyword aspect detection + DeBERTa ABSA polarity
   C  keyword aspect detection + ModernBERT polarity of the clauses that mention the aspect
