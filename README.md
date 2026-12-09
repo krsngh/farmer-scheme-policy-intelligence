@@ -50,7 +50,23 @@ Sentiment models scored on the 243 held-out test answers:
 
 ModernBERT's lead over Claude and SetFit is not statistically significant (exact McNemar test); it is significantly better than all other models. The agriculture-specific Dhenu2 clearly outperforms a general LLM of the same size.
 
-**Proposed models (in progress).** On 5-fold cross-validation over the training set, questionnaire-structured input raises fine-tuned ModernBERT from 0.705 to 0.873 macro-F1, and QUEST-Net with gated fusion and rating supervision reaches 0.886. These are cross-validation scores; the held-out test comparison against the table above is still running.
+### Proposed models
+
+Designs were fixed by 5-fold cross-validation on the training set, then scored once on the same 243 test answers:
+
+| Model | CV macro-F1 | Test accuracy | Test macro-F1 (95% CI) |
+|---|---|---|---|
+| **QUEST-Net** (gated fusion, rating weight 0.5; 187k trainable parameters) | 0.886 | 0.930 | **0.899** (0.838–0.948) |
+| **QSI-ModernBERT** (structured input + self-training) | 0.884 | 0.914 | **0.879** (0.818–0.934) |
+| ModernBERT on merged text (best benchmark) | 0.705 | 0.835 | 0.765 (0.687–0.832) |
+
+- Both proposed models are significantly better than every benchmarked model (exact McNemar, p < 0.01; p < 0.001 against ModernBERT and Claude). They are statistically tied with each other (p = 0.39, 94.7% agreement).
+- Negative-class F1 rises from 0.62 (ModernBERT, merged text) to 0.81 (QUEST-Net).
+- Ablations, test macro-F1:
+  - Question structure is the main source of the gain. Structured input alone takes ModernBERT from 0.765 to 0.852, and removing the separate fields from QUEST-Net drops it from 0.899 to 0.860.
+  - Self-training adds 0.027 to QSI-ModernBERT, and rating supervision adds 0.008 to QUEST-Net.
+  - The keyword cues and answer-status flag give no measurable gain.
+- Aggregate results: [results/proposed_model_summary.csv](results/proposed_model_summary.csv), [results/questnet_summary.csv](results/questnet_summary.csv).
 
 ## Folder structure
 
