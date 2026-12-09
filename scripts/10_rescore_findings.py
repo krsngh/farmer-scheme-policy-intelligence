@@ -1,11 +1,18 @@
 """Rescore all written feedback with the validated models and recompute every sentiment-dependent finding.
 
-Overall sentiment: ModernBERT fine-tuned on the 400 training labels (5 seeds, majority vote) — the best model in script 07.
+Overall sentiment (--overall-model):
+  modernbert  ModernBERT fine-tuned on the 400 training labels (5 seeds, majority vote), the best benchmarked model in script 07
+  questnet    the proposed QUEST-Net from script 09 (gated fusion, 5 seeds, majority vote). Its rating supervision uses the
+              ratings of non-test respondents, whose text it then scores, which could pull text labels towards ratings;
+              --rating-weight 0 gives a version that never sees ratings, as a check on the rating-text findings.
 Aspect sentiment: two candidate pipelines are scored against the human aspect labels and the better one is used:
   B  keyword aspect detection + DeBERTa ABSA polarity
   C  keyword aspect detection + ModernBERT polarity of the clauses that mention the aspect
-Outputs: output/validated_sentiment.xlsx and output/validated_numbers.json
+Clause-level labels for the aspect pipelines always come from ModernBERT.
+Outputs: output/validated_sentiment{suffix}.xlsx and output/validated_numbers{suffix}.json
+  (no suffix for modernbert, "_questnet" or "_questnet_norating" for questnet)
 """
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -46,7 +53,25 @@ def majority(runs):
     return [pd.Series(col).mode().iloc[0] for col in zip(*runs)]
 
 
-def main():
+def questnet_labels(fb, train, test_rows, rating_weight, seeds=SEEDS):
+    """QUEST-Net trained on the 400 training labels (+ ratings of non-test respondents), majority vote over seeds."""
+    from src.proposed import to_labels
+    from src.questnet import QUESTNetClassifier
+    rows = fb["Source_Excel_Row"].to_numpy()
+    data = np.load(OUTPUT_DIR / "questnet_features.npz")
+    assert list(data["rows"]) == list(rows), "run scripts/09_questnet.py first to build the features"
+    feats = {k: data[k] for k in ("emb", "status", "cues", "merged_emb", "aux")}
+    pos = {r: i for i, r in enumerate(rows)}
+    tr = np.array([pos[r] for r in train["Source_Excel_Row"]])
+    non_test = np.setdiff1d(np.arange(len(rows)), [pos[r] for r in test_rows])
+    runs = [to_labels(QUESTNetClassifier(seed=s, aux_weight=rating_weight, fusion="gated")
+                      .fit(feats, tr, train["Human_Label"].astype(str).tolist(), aux_idx=non_test)
+                      .predict_proba(feats, np.arange(len(rows)))) for s in range(seeds)]
+    return [str(x) for x in mc.majority_vote([np.asarray(r) for r in runs])]
+
+
+def main(args):
+    suffix = "" if args.overall_model == "modernbert" else "_questnet" if args.rating_weight > 0 else "_questnet_norating"
     master = pd.read_excel(MASTER_FILE, sheet_name=MASTER_SHEET)
     master["Source_Excel_Row"] = master.index + 2
     fb = master[master["scheme_feedback_text"].notna()].copy()
@@ -79,6 +104,10 @@ def main():
         print(f"  ModernBERT seed {s} done")
     voted = majority(runs)
     fb["validated_label"] = voted[:len(texts)]
+    if args.overall_model == "questnet":
+        test_rows = read_worksheet(OUTPUT_DIR / "Annotation_Worksheet.xlsx", ["Human_Label"])[0]["Source_Excel_Row"]
+        fb["validated_label"] = questnet_labels(fb, train, test_rows, args.rating_weight)
+        print(f"  QUEST-Net labels (rating weight {args.rating_weight}) done")
     clause_label = dict(zip(all_clauses, voted[len(texts):]))
 
     # candidate aspect pipelines
@@ -154,11 +183,11 @@ def main():
         r = chi_square_test(fb, col, "validated_label")
         if r: chi[k] = {"chi2": r["chi2"], "dof": int(r["dof"]), "n": r["n"], "p": float(r["p_value"]), "v": r["cramers_v"]}
 
-    numbers = {"n_scored": len(fb), "distribution": dist, "test_check": test_check, "aspect_pipeline": chosen_name,
+    numbers = {"overall_model": args.overall_model, "rating_weight": args.rating_weight if args.overall_model == "questnet" else None, "n_scored": len(fb), "distribution": dist, "test_check": test_check, "aspect_pipeline": chosen_name,
                "aspect_validation": val.to_dict("records"), "aspect_detection_recall": round(detected / len(human), 3), "human_aspect_mentions": len(human),
                "divergence": div, "mcnemar_bowker": {"chi2": bowker["statistic"], "dof": bowker["dof"], "n": bowker["n"], "p": float(bowker["p_value"])}, "chi_square": chi}
-    (OUTPUT_DIR / "validated_numbers.json").write_text(json.dumps(numbers, indent=1, default=float), encoding="utf8")
-    with pd.ExcelWriter(OUTPUT_DIR / "validated_sentiment.xlsx") as w:
+    (OUTPUT_DIR / f"validated_numbers{suffix}.json").write_text(json.dumps(numbers, indent=1, default=float), encoding="utf8")
+    with pd.ExcelWriter(OUTPUT_DIR / f"validated_sentiment{suffix}.xlsx") as w:
         for name, frame in [("Aspects", aspects), ("Schemes", schemes), ("Weakest Aspect", worst), ("Income", income), ("Aspect Validation", val),
                             ("Labels", fb[["Source_Excel_Row", "scheme_normalized", "validated_label"] + [f"val_{a}" for a in ASPECTS]])]:
             frame.to_excel(w, sheet_name=name, index=False)
@@ -167,4 +196,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--overall-model", choices=["modernbert", "questnet"], default="modernbert")
+    ap.add_argument("--rating-weight", type=float, default=0.5, help="QUEST-Net rating-supervision weight (default 0.5, as selected in script 09)")
+    main(ap.parse_args())

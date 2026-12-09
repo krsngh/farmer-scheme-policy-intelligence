@@ -66,6 +66,10 @@ Designs were fixed by 5-fold cross-validation on the training set, then scored o
   - Question structure is the main source of the gain. Structured input alone takes ModernBERT from 0.765 to 0.852, and removing the separate fields from QUEST-Net drops it from 0.899 to 0.860.
   - Self-training adds 0.027 to QSI-ModernBERT, and rating supervision adds 0.008 to QUEST-Net.
   - The keyword cues and answer-status flag give no measurable gain.
+- Robustness: rescoring all 1,214 written answers with QUEST-Net, with and without rating supervision, leaves every main finding unchanged:
+  - 87% rate their scheme positively, but only 28% write positively (24% with ModernBERT);
+  - the same scheme ranking;
+  - farmers earning below ₹1 lakh are about four times as likely to write negatively.
 - Aggregate results: [results/proposed_model_summary.csv](results/proposed_model_summary.csv), [results/questnet_summary.csv](results/questnet_summary.csv).
 
 ## Folder structure
@@ -112,7 +116,7 @@ pip install -r requirements.txt
 | 07 | `scripts/07_benchmark_models.py` | `model_comparison_results.xlsx`, `results/model_comparison.csv` |
 | 08 | `scripts/08_qsi_modernbert.py` | `proposed_model_results.xlsx`, `results/proposed_model_summary.csv` |
 | 09 | `scripts/09_questnet.py` | `questnet_results.xlsx`, `results/questnet_summary.csv` |
-| 10 | `scripts/10_rescore_findings.py` | `validated_sentiment.xlsx`, `validated_numbers.json`: every finding recomputed with the best model |
+| 10 | `scripts/10_rescore_findings.py` | `validated_sentiment.xlsx`, `validated_numbers.json`: every finding recomputed with the best benchmark model; `--overall-model questnet` (optionally `--rating-weight 0`) repeats it with QUEST-Net as a robustness check |
 
 Script 01 downloads the RoBERTa model (~500 MB) on first run; `--skip-transformer` runs without it. Scripts 06–10 need the label sets from 04 and 05. Scripts 07–09 cache their predictions in `output/`, so an interrupted run resumes.
 
