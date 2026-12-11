@@ -9,6 +9,7 @@
 !/notebooks/
 !/docs/
 !/results/
+!/paper/
 
 __pycache__/
 *.pyc

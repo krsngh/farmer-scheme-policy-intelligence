@@ -1,0 +1,234 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage{textcomp}
+
+% Every number in this paper comes from results/*.csv or output/ (see paper/README.md).
+
+\begin{document}
+
+\title{QUEST-Net: Questionnaire-Structured Sentiment Classification of Farmer Feedback on Government Welfare Schemes}
+
+% TODO: confirm author list and order with the guide (task 1.3) and fill in e-mail addresses.
+\author{\IEEEauthorblockN{Krish Singh}
+\IEEEauthorblockA{\textit{School of Computer Science and Engineering (SCOPE)} \\
+\textit{Vellore Institute of Technology}\\
+Vellore, India \\
+email@vitstudent.ac.in}
+\and
+\IEEEauthorblockN{Co-author Name}
+\IEEEauthorblockA{\textit{School of Computer Science and Engineering (SCOPE)} \\
+\textit{Vellore Institute of Technology}\\
+Vellore, India \\
+email@vitstudent.ac.in}
+\and
+\IEEEauthorblockN{Sangeetha S}
+\IEEEauthorblockA{\textit{School of Computer Science and Engineering (SCOPE)} \\
+\textit{Vellore Institute of Technology}\\
+Vellore, India \\
+email@vit.ac.in}
+}
+
+\maketitle
+
+\begin{abstract}
+Farmer welfare schemes are evaluated mainly through satisfaction ratings, while the open-ended answers that farmers give in the same surveys are rarely analysed. Existing methods classify these answers as one merged text, discarding the questionnaire that produced them. This paper proposes two questionnaire-aware sentiment models: QSI-ModernBERT, which fine-tunes ModernBERT on answers tagged with the question they respond to, and QUEST-Net, a lightweight network that encodes each answer as a separate field token, fuses the tokens with a learned gate, and learns jointly from human sentiment labels and from respondents' own closed-ended ratings. On a field survey of 1,500 farmers from Chittoor district, Andhra Pradesh, eleven baselines ranging from lexicons to fine-tuned encoders and large language models were benchmarked on 243 held-out human-labelled responses. The best baseline reached a macro-F1 of 0.765. With designs fixed by cross-validation on the training data, QUEST-Net reached 0.899 and QSI-ModernBERT 0.879, significantly outperforming every baseline (exact McNemar test, $p<0.01$ after Holm correction), while QUEST-Net trains only 187k parameters in about a minute on a laptop GPU. Ablations attribute most of the gain to preserving the questionnaire structure. Applied to all 1,214 written responses, the models show that 87\% of farmers rate their scheme positively but only 24--28\% describe it positively in their own words.
+\end{abstract}
+
+\begin{IEEEkeywords}
+sentiment analysis, open-ended survey responses, multi-task learning, transformers, large language models, agricultural policy
+\end{IEEEkeywords}
+
+% =====================================================================================
+\section{Introduction}
+
+Central and state governments in India operate numerous welfare schemes for farmers, including direct income support, crop insurance, credit and input subsidies. Their value depends on a chain of conditions: farmers must know about a scheme, be able to enrol, receive the benefit on time and find it useful. Scheme performance is nevertheless assessed mainly through satisfaction ratings on fixed scales, which are convenient to collect but compress experience into a narrow range and are prone to acquiescence bias. Open-ended answers describe the same experience in the farmers' own words, but they are rarely analysed at scale \cite{ranjan2026farmers}.
+
+Natural language processing (NLP) makes such analysis feasible, and text-as-data methods are well established in policy research \cite{grimmer2013text}. However, the tools commonly applied in agricultural sentiment studies, such as sentiment lexicons and classifiers trained on social-media text \cite{neogi2021farmers}, are rarely validated against human judgement on farmer language \cite{drury2019survey}. Moreover, every method we are aware of treats a respondent's open-ended answers as free text, either one answer at a time or merged into a single document. This discards information that the questionnaire itself provides. The question an answer responds to changes its meaning: ``increase the amount'' is a request when given as a suggestion, not a complaint. Explicit answers such as ``no problems'' carry sentiment but are usually removed as empty. And the same respondents give closed-ended ratings that are related to what they write.
+
+This paper asks whether this questionnaire structure can make sentiment classification of survey feedback more accurate. Its contributions are:
+\begin{enumerate}
+\item A human-validated benchmark of eleven sentiment approaches on farmer welfare-scheme feedback, from lexicons to fine-tuned encoders and large language models (LLMs), including a controlled comparison of an agricultural and a general LLM of the same size.
+\item QSI-ModernBERT, which fine-tunes a modern encoder on \emph{questionnaire-structured input} (QSI), optionally with domain-adaptive pretraining and confidence-filtered self-training.
+\item QUEST-Net (QUEstionnaire-STructured Network), a lightweight model that represents each open-ended answer as a field token and uses respondents' closed-ended ratings as auxiliary supervision.
+\item Evidence, from ablations, field occlusion and a corpus-wide application, that the questionnaire structure accounts for most of the improvement and that the resulting classifier reveals a large gap between ratings and written experience.
+\end{enumerate}
+
+% =====================================================================================
+\section{Literature Review}
+
+\subsection{Open-ended survey responses}
+Automatic coding of open-ended survey answers has been studied mainly in survey methodology, where text classifiers assign answers to codes and send uncertain cases to human coders \cite{schonlau2016semi}. Aspect-based sentiment analysis has been applied to open-ended employee surveys, where few-shot transformer models outperformed bag-of-words and zero-shot baselines \cite{rink2024absa}, and to patient-experience surveys, where performance was markedly lower for negative feedback than for positive feedback \cite{vanbuchem2022aiprem}. These studies classify each answer in isolation and do not use the other answers or ratings of the same respondent.
+
+\subsection{Sentiment analysis in agriculture and policy}
+Lexicon methods such as VADER \cite{hutto2014vader} and TF-IDF classifiers remain common in applied studies, including sentiment analysis of the Indian farmers' protest on Twitter \cite{neogi2021farmers}. Text mining remains comparatively underused in agricultural research \cite{drury2019survey}, and the text-as-data literature cautions against reporting automated measures without validation \cite{grimmer2013text}. Studies of Indian farmer schemes rely on structured surveys of awareness and satisfaction \cite{ranjan2026farmers}.
+
+\subsection{Pretrained encoders and large language models}
+Pretrained encoders \cite{devlin2019bert}, including DeBERTa-v3 \cite{he2023debertav3} and ModernBERT \cite{warner2025modernbert}, are the standard choice for supervised text classification, and SetFit \cite{tunstall2022setfit} fine-tunes sentence encoders \cite{reimers2019sbert} from few labels. LLMs can annotate text at or above crowd-worker quality \cite{gilardi2023chatgpt} and approach a second human coder on open-ended survey responses \cite{mellon2024ais}. Domain LLMs such as the Indian agricultural model Dhenu2 \cite{kissanai2024dhenu2} have not been compared with general LLMs of the same size on farmer feedback.
+
+\subsection{Structured inputs and auxiliary supervision}
+Multi-task learning improves generalisation by sharing a representation across related tasks \cite{caruana1997multitask}, and gated fusion learns input-dependent weights for several information sources \cite{arevalo2017gated}. Continued pretraining on in-domain text \cite{gururangan2020dont} and pseudo-labelling of unlabelled data \cite{lee2013pseudo} are effective when labels are scarce. QUEST-Net combines these standard components; what is new is the use of the \emph{questionnaire} as the source of both the input structure and the auxiliary supervision for open-ended survey feedback.
+
+% =====================================================================================
+\section{Proposed Methodology}
+
+\subsection{Data and annotation}
+Structured interviews were conducted with 1,500 farmers within a 50~km radius of the university in Chittoor district, Andhra Pradesh; the dataset was verified by the Ethnic Community, Government of Andhra Pradesh. Interviews were held mostly in Telugu (1,331 of 1,500) and recorded in English. For the scheme they used, farmers rated overall satisfaction and six service aspects (timeliness, amount, enrolment ease, official behaviour, clarity and impact) on five-point scales, which were mapped to positive, neutral and negative polarity, and answered three open-ended questions on positive aspects, problems and suggestions. In total, 1,214 farmers gave written feedback.
+
+A stratified random 20\% sample of 243 responses was labelled as positive, neutral or negative and held out as the test set; it was never used for training, prompt examples or design decisions. A disjoint training set of 400 responses was drawn half at random and half from responses on which zero-shot models were least certain. Labels were produced jointly by the author and an additional annotator following a written guide, on the merged text of the three answers. For the training set only, labels were first suggested by an LLM and then verified, and 86 of the 400 suggestions (21.5\%) were changed; test labels are human-only. Table~\ref{tab:data} gives the class distribution.
+
+\begin{table}[t]
+\caption{Labelled data}
+\label{tab:data}
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+Split & Positive & Neutral & Negative & Total \\
+\midrule
+Training & 87 & 284 & 29 & 400 \\
+Test (held out) & 76 & 143 & 24 & 243 \\
+Unlabelled (non-test) & -- & -- & -- & 571 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Problem formulation}
+Respondent $i$ gives open answers $a_{i,f}$ to questions $f\in\{1,2,3\}$ (positive aspects, problems, suggestions) and closed ratings $r_{i,k}$, $k=1,\dots,7$. The task is to predict the overall sentiment $y_i\in\{\text{Pos},\text{Neu},\text{Neg}\}$ of the written feedback. Baselines receive the merged text $a_{i,1}\oplus a_{i,2}\oplus a_{i,3}$, from which nil answers are removed. The proposed models keep the field structure, and QUEST-Net additionally uses the ratings $r_{i,k}$ as training targets.
+
+\subsection{QSI-ModernBERT}
+Questionnaire-structured input prefixes each answer with its question and keeps explicit nil answers as ``none'', for example ``Positive aspects: helps to buy seeds $|$ Problems: none $|$ Suggestions: increase the amount''. ModernBERT-base \cite{warner2025modernbert} is fine-tuned on this input (learning rate $2\times10^{-5}$, 4 epochs, batch size 16, maximum length 128). Two extensions were evaluated: farmer-language adaptive pretraining (FLAP), which continues masked-language-model training for three epochs on 2,481 open answers from the survey with test respondents excluded \cite{gururangan2020dont}; and confidence-filtered self-training (CFST), in which a five-seed teacher ensemble labels the 571 unlabelled non-test responses and the 476 pseudo-labels with mean probability $\ge0.9$ are added at weight 0.5 \cite{lee2013pseudo}.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/questnet.pdf}
+\caption{QUEST-Net. Each open-ended answer becomes a field token; a gate weights the tokens per respondent; a sentiment head is trained on human labels and rating heads, used only in training, on respondents' own closed-ended ratings.}
+\label{fig:questnet}
+\end{figure*}
+
+\subsection{QUEST-Net}
+QUEST-Net (Fig.~\ref{fig:questnet}) builds one \emph{field token} per answer:
+\begin{equation}
+\mathbf{t}_f = \mathrm{GELU}\big(W[\mathbf{e}_f;\mathbf{s}_f;\mathbf{c}_f]+\mathbf{b}\big)+\mathbf{r}_f,
+\end{equation}
+where $\mathbf{e}_f$ is the normalised embedding of the answer from a frozen all-mpnet-base-v2 sentence encoder \cite{reimers2019sbert} (zero for nil or blank answers), $\mathbf{s}_f$ one-hot encodes the answer status (answered, explicit nil or blank), $\mathbf{c}_f$ holds five binary agricultural cues (delay, amount, procedure, praise and failure), and $\mathbf{r}_f$ is a learned embedding of the question. A gate \cite{arevalo2017gated} weights the tokens for each respondent:
+\begin{equation}
+\alpha_f=\mathrm{softmax}_f\big(\mathbf{w}^{\top}\tanh(U\mathbf{t}_f)\big),\quad
+\mathbf{h}=\Big[\mathbf{t}_1;\mathbf{t}_2;\mathbf{t}_3;\textstyle\sum_f\alpha_f\mathbf{t}_f\Big].
+\end{equation}
+A sentiment head $p(y\mid\mathbf{h})$ and seven rating heads $p(r_k\mid\mathbf{h})$ share $\mathbf{h}$. Training minimises
+\begin{equation}
+\mathcal{L}=\sum_{i\in\mathcal{D}_L}\mathrm{CE}_w(y_i,\hat{y}_i)+\lambda\,\frac{1}{7}\sum_{k=1}^{7}\sum_{i\in\mathcal{D}_R}\mathrm{CE}_w(r_{i,k},\hat{r}_{i,k}),
+\end{equation}
+where $\mathcal{D}_L$ are the 400 labelled respondents, $\mathcal{D}_R$ all 971 non-test respondents with feedback, $\mathrm{CE}_w$ is class-balanced cross-entropy, and missing ratings are masked. This closed-to-open auxiliary supervision \cite{caruana1997multitask} lets the network learn from more than twice as many respondents as are labelled; at inference only the text is used, and the ratings of test respondents are never used. The network has a hidden size of 128, dropout 0.3, and is trained with AdamW (learning rate $10^{-3}$, weight decay 0.01, batch size 32) for 60 epochs with cosine decay. It has 186,904 trainable parameters.
+
+\subsection{Model selection and evaluation}
+All design choices were made by 5-fold stratified cross-validation (CV) on the 400 training responses: the QSI-ModernBERT extensions, and for QUEST-Net the fusion method (concatenation, gating or attention) and $\lambda\in\{0,0.5,1\}$. The configuration with the best mean CV macro-F1 was fixed. Every configuration was then trained on all 400 responses with five seeds and scored once on the test set, using the majority vote across seeds. We report accuracy, macro-F1 with 95\% bootstrap confidence intervals (1,000 resamples) and Cohen's $\kappa$, and compare models with the exact McNemar test \cite{mcnemar1947note} with Holm correction \cite{holm1979simple}.
+
+% =====================================================================================
+\section{Experimental Results}
+
+\subsection{Baselines and setup}
+The baselines were VADER with an agricultural word list \cite{hutto2014vader}; a RoBERTa model trained on Twitter applied zero-shot \cite{loureiro2022timelms}; TF-IDF with logistic regression; SetFit with all-mpnet-base-v2 \cite{tunstall2022setfit}; DeBERTa-v3-base \cite{he2023debertav3} and ModernBERT-base \cite{warner2025modernbert} fine-tuned on merged text with the settings of Section III-C; Qwen2.5-3B-Instruct \cite{qwen2024qwen25} and the agricultural Dhenu2-3B \cite{kissanai2024dhenu2}, zero-shot and with three examples per class from the training set, in 4-bit precision; and Claude Opus 5.5 \cite{anthropic2026claude} zero-shot. The LLMs received the annotators' labelling guide and were decoded deterministically. All local models ran on an NVIDIA RTX 2050 laptop GPU with 4~GB of memory.
+
+\subsection{Comparison with baselines}
+Table~\ref{tab:main} and Fig.~\ref{fig:models} report the test results. The best baseline, fine-tuned ModernBERT on merged text, reached a macro-F1 of 0.765, statistically tied with Claude (0.742) and SetFit (0.675). Lexicon and social-media models performed poorly: VADER agreed with the human labels less often than chance ($\kappa=-0.14$). At an identical size of 3 billion parameters, the agricultural Dhenu2 outperformed the general Qwen2.5 by 0.313 macro-F1 with three examples.
+
+Both proposed models clearly outperformed every baseline. QUEST-Net reached a macro-F1 of 0.899 (95\% CI 0.838--0.948) and an accuracy of 93.0\%, and QSI-ModernBERT 0.879 (0.818--0.934). Against fine-tuned ModernBERT, QUEST-Net was correct on 26 responses that ModernBERT misclassified and wrong on 3 that ModernBERT classified correctly ($p<0.001$). All comparisons with baselines remain significant after Holm correction ($p<0.01$). The two proposed models agreed on 94.7\% of test responses and did not differ significantly ($p=0.39$). The largest gain was on the rare negative class, where F1 rose from 0.62 for ModernBERT to 0.81 for QUEST-Net and 0.80 for QSI-ModernBERT.
+
+\begin{table}[t]
+\caption{Test results on 243 held-out responses}
+\label{tab:main}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lccc}
+\toprule
+Model & Acc. & Macro-F1 [95\% CI] & $\kappa$ \\
+\midrule
+\textbf{QUEST-Net (proposed)} & \textbf{0.930} & \textbf{0.899} [0.838, 0.948] & \textbf{0.870} \\
+\textbf{QSI-ModernBERT (proposed)} & 0.914 & 0.879 [0.818, 0.934] & 0.836 \\
+\midrule
+ModernBERT, fine-tuned & 0.835 & 0.765 [0.687, 0.832] & 0.683 \\
+Claude Opus 5.5, zero-shot & 0.786 & 0.742 [0.676, 0.801] & 0.620 \\
+Dhenu2-3B, 3-shot & 0.749 & 0.704 [0.630, 0.766] & 0.566 \\
+SetFit (all-mpnet-base-v2) & 0.840 & 0.675 [0.592, 0.752] & 0.675 \\
+TF-IDF + logistic regression & 0.745 & 0.641 [0.562, 0.718] & 0.491 \\
+DeBERTa-v3, fine-tuned & 0.749 & 0.533 [0.476, 0.595] & 0.481 \\
+Dhenu2-3B, zero-shot & 0.519 & 0.445 [0.380, 0.510] & 0.208 \\
+RoBERTa (Twitter), zero-shot & 0.506 & 0.439 [0.367, 0.512] & 0.103 \\
+Qwen2.5-3B, 3-shot & 0.457 & 0.391 [0.317, 0.458] & 0.065 \\
+Qwen2.5-3B, zero-shot & 0.300 & 0.321 [0.268, 0.376] & 0.048 \\
+VADER + agricultural lexicon & 0.235 & 0.223 [0.163, 0.279] & $-$0.144 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/models.pdf}
+\caption{Test macro-F1 of the proposed models and the main baselines.}
+\label{fig:models}
+\end{figure}
+
+\subsection{Ablation study}
+Table~\ref{tab:ablation} isolates each component. Giving ModernBERT the questionnaire-structured input instead of merged text raised test macro-F1 from 0.765 to 0.852, and removing the separate question fields from QUEST-Net lowered it from 0.899 to 0.860; in both models, the questionnaire structure is the largest single effect. Self-training added a further 0.027 to QSI-ModernBERT, and rating supervision added 0.008 to QUEST-Net, consistent with its effect in cross-validation. The agricultural cues and the answer-status indicator did not improve test performance. Some configurations not selected by cross-validation scored slightly higher on the test set, for example QUEST-Net with concatenation fusion (0.905); the selected configurations are reported to keep the test set independent of design decisions.
+
+\begin{table}[t]
+\caption{Ablations (CV: 5-fold on training set; test: held-out set)}
+\label{tab:ablation}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcc}
+\toprule
+Configuration & CV F1 & Test F1 \\
+\midrule
+ModernBERT, merged text (baseline) & 0.705 & 0.765 \\
+\quad + structured input (QSI) & 0.873 & 0.852 \\
+\quad QSI + adaptive pretraining & 0.878 & 0.861 \\
+\quad \textbf{QSI + self-training (selected)} & \textbf{0.884} & \textbf{0.879} \\
+\quad QSI + pretraining + self-training & 0.868 & 0.897 \\
+\midrule
+\textbf{QUEST-Net, gated, $\lambda=0.5$ (selected)} & \textbf{0.886} & \textbf{0.899} \\
+\quad without question fields & 0.841 & 0.860 \\
+\quad without rating supervision ($\lambda=0$) & 0.867 & 0.891 \\
+\quad without agricultural cues & 0.883 & 0.902 \\
+\quad without answer status & 0.881 & 0.905 \\
+\quad concatenation fusion, $\lambda=0.5$ & 0.835 & 0.905 \\
+\quad attention fusion, $\lambda=0.5$ & 0.790 & 0.868 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Interpretation}
+Field occlusion replaces one answer by a blank answer and measures the drop in the predicted class probability. Positive predictions depend on the positive-aspects answer (mean drop 0.52) and hardly on the problems answer (0.02); negative predictions depend mainly on the problems answer (0.30) and partly on the suggestions (0.09); neutral predictions depend on both the positive and the problems answer (0.87 and 0.89), reflecting farmers who acknowledge a benefit and report a problem in the same interview. QUEST-Net therefore weighs each answer by the question it responds to, which merged-text models cannot do.
+
+\subsection{Application: ratings versus written experience}
+All 1,214 written responses were classified and compared with each farmer's overall satisfaction rating (Fig.~\ref{fig:gap}). Of the farmers with both, 87.4\% rated their scheme positively, but only 24.1\% (ModernBERT) to 28.0\% (QUEST-Net) wrote about it positively, and 70--75\% of positive raters described a mixed, neutral or negative experience, typically acknowledging the benefit while reporting payment delays or documentation. The asymmetry is highly significant (McNemar--Bowker test \cite{bowker1948test}, $\chi^2=663$, df $=3$, $n=1{,}180$, $p<0.001$). Because QUEST-Net's rating supervision uses the ratings of the respondents it then classifies, the analysis was repeated with a QUEST-Net trained without ratings, which gave the same proportions; the gap is therefore not an artefact of the auxiliary task. Farmers with household incomes below INR 1 lakh were about four times as likely to write negatively as those above (11.1\% versus 2.8\%), under all three classifiers.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/gap.pdf}
+\caption{Overall satisfaction ratings and the sentiment of the same farmers' written feedback ($n=1{,}180$).}
+\label{fig:gap}
+\end{figure}
+
+% =====================================================================================
+\section{Conclusion}
+
+This paper showed that the questionnaire itself is an underused signal for classifying open-ended survey feedback. Encoding each answer with its question and keeping explicit nil answers raised the macro-F1 of a fine-tuned ModernBERT from 0.765 to 0.852, and QUEST-Net, which additionally learns from respondents' own ratings, reached 0.899 with fewer than 200k trainable parameters, significantly outperforming lexicons, fine-tuned encoders and LLMs. Applied to farmer feedback on welfare schemes, the validated classifier shows that satisfaction ratings substantially overstate how farmers experience scheme delivery, which supports adding analysed open-ended questions to routine scheme monitoring.
+
+The study has limitations. The models were developed on one survey from one district; the test set contains only 24 negative responses, so confidence intervals are wide; labels form a single consensus set, so inter-annotator agreement was not measured; and answers were recorded in English rather than the original Telugu. Future work will evaluate the approach on other questionnaires with open-ended and closed-ended questions, add independent double annotation, and evaluate multilingual models on the original responses \cite{kakwani2020indicnlp}.
+
+\section*{Acknowledgment}
+The survey data were verified by the Ethnic Community, Government of Andhra Pradesh. % TODO: add funding, if any.
+In accordance with IEEE policy, the authors disclose the use of generative AI: an LLM (Claude, Anthropic) suggested labels for the training set, every one of which was verified or corrected by the annotators, and AI tools assisted with code development and with drafting and editing of the manuscript. The test labels were produced without AI assistance. The authors take full responsibility for the content. Code and aggregate results are available at \url{https://github.com/krsngh/farmer-scheme-policy-intelligence}; the survey data are not public because they contain personal information.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}
