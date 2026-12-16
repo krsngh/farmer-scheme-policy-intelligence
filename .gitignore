@@ -10,6 +10,8 @@
 !/docs/
 !/results/
 !/paper/
+!/tests/
+!/pytest.ini
 
 __pycache__/
 *.pyc
