@@ -128,6 +128,14 @@ python scripts/07_benchmark_models.py --finetune-backbone microsoft/deberta-v3-b
 
 Fine-tuning and the LLMs need a CUDA GPU and `bitsandbytes`; `notebooks/colab_model_comparison.ipynb` runs them on free Google Colab.
 
+### Tests
+
+```
+pytest
+```
+
+The tests in `tests/` cover text cleaning and scheme-name matching. They need no data, model downloads or GPU.
+
 ## Annotation protocol
 
 - **Test set**: a stratified random 20% sample, never used for training, prompt examples or any design decision.
