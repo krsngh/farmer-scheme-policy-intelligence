@@ -89,7 +89,7 @@ def apply_quality_flags(df):
     df = df.copy()
     age = _numeric(df, COL_A2_AGE)
     experience = _numeric(df, COL_A13_EXPERIENCE)
-    impossible = age.notna() & experience.notna() & ((age - experience) < 0)
+    impossible = age.notna() & experience.notna() & ((age - experience) <= 0)
 
     df["age_numeric_clean"] = age.mask(impossible)
     df["farming_experience_clean"] = experience.mask(impossible)
